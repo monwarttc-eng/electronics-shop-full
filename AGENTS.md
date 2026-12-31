@@ -18,22 +18,23 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 ## Architecture (not obvious from filenames)
 
-- Next.js 16 (App Router) + React 19 + Mongoose shell around **one static HTML file**: the real UI is `private/shop.html`, served raw by the route handler `src/app/shop/route.ts` at `/shop`. React is only `/login` (server action in `src/lib/actions.ts`) and `/` (redirects to `/shop`).
+- Next.js 16 (App Router, Turbopack) + React 19 + Mongoose shell around **one static HTML file**: the real UI is `private/shop.html` (~1,400 lines, inline CSS/JS, no build step), served raw by the route handler `src/app/shop/route.ts` at `/shop`. React exists only for `/login` (server action in `src/lib/actions.ts`) and `/` (redirects to `/shop`). Don't look for components — there are none.
 - All shop data is a **single MongoDB document** (collection `state`, `_id: "shop"`), 16 MB ceiling. `data` is a JSON *string* whose shape is validated in `src/app/api/state/route.ts` (`app === "shop-manager"` plus `P/T/C/S/claims` arrays).
-- `PUT /api/state` uses optimistic concurrency on `version` and returns **409 Conflict** on mismatch. `DELETE /api/state` logs the user out. Calculations run in the browser; the server only persists.
+- `PUT /api/state` uses optimistic concurrency on `version` and returns **409 Conflict** on mismatch (the page alerts and reloads on 409). `DELETE /api/state` logs the user out. Calculations run in the browser; the server only persists.
 - Path alias `@/*` → `src/*`.
 
 ## Commands
 
-- Node 22+ required (README + `--experimental-strip-types` in the test script).
-- `npm run dev` — dev server; loads `.env.local` automatically.
-- `npm test` — `node --experimental-strip-types --test tests/*.test.ts`; needs **no DB**. Single file: `node --experimental-strip-types --test tests/logic.test.ts`.
-- `npm run create-admin` — upserts the admin user (`node --env-file=.env.local`); requires `MONGODB_URI`, `ADMIN_USER`, `ADMIN_PASSWORD` (8+ chars).
-- `npx tsc --noEmit` — typecheck (passes). `npm run build` — production build; passes. There is no lint or format script; no ESLint/Prettier config exists — don't add tooling unless asked.
+- Node 22+ required (README, `engines`, and `--experimental-strip-types` in the test script).
+- `npm run dev` — dev server; Next loads `.env` and `.env.local` automatically.
+- `npm test` — `node --experimental-strip-types --test tests/*.test.ts`; needs **no DB and no env files**. Single file: `node --experimental-strip-types --test tests/logic.test.ts`.
+- `npm run create-admin` — upserts the admin user; loads **only** `.env.local` (`node --env-file=.env.local`), requires `MONGODB_URI`, `ADMIN_USER`, `ADMIN_PASSWORD` (8+ chars).
+- Verify with `npx tsc --noEmit` then `npm test`; `npm run build` typechecks too. There is **no lint, format, or CI config** — don't add tooling unless asked.
 
 ## Environment
 
-`.env.example` is the template — copy it to `.env.local`. Four keys: `MONGODB_URI`, `AUTH_SECRET` (≥32 chars, enforced at runtime), `ADMIN_USER`, `ADMIN_PASSWORD`. `.env*` is gitignored (`.env.example` whitelisted). A stray `.env` exists containing keys the app never reads (`MONGODB_USER`, `MONGODB_PASSWORD`, `CLIENT_URL`) — ignore it; env files are not deployed.
+- `.env.example` is the template — copy it to `.env.local`. Four keys: `MONGODB_URI`, `AUTH_SECRET` (≥32 chars, enforced at runtime in `src/lib/auth.ts`), `ADMIN_USER`, `ADMIN_PASSWORD`.
+- `.env*` is gitignored (`.env.example` whitelisted). A stray `.env` exists with keys no code reads (`MONGODB_USER`, `MONGODB_PASSWORD`, `CLIENT_URL`; its `ADMIN_*` copies are ignored too since `create-admin` loads only `.env.local`) — ignore it; env files are not deployed.
 
 ## Deployment (Vercel)
 
@@ -45,6 +46,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 ## Gotchas
 
 - Call `requireUser()` from `src/lib/auth.ts` in every page, route handler, and server action that needs a signed-in user (it redirects to `/login`).
+- `next-env.d.ts` and `tsconfig.tsbuildinfo` are **tracked** and rewritten by `next dev` / `next build` / `tsc` (dev vs build flips `next-env.d.ts` between `.next/dev/types` and `.next/types`). Expect them dirty after any command — don't revert or "fix" them.
 - `scripts/seed.mjs` is **orphaned**: not registered in `package.json` scripts and writes `products`/`invoices` collections the app never reads (app state lives only in the one `state` doc). Running it won't show data in the UI.
 - Tests cover only `src/lib/token.ts` (password hash + HMAC session token). Test imports use explicit `.ts` extensions — required by `--experimental-strip-types`.
 - The two blocks at the top of this file are rewritten by the Next.js CLI on `next dev`; keep them and commit them with your changes.
