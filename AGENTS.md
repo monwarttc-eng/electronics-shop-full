@@ -18,9 +18,9 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 ## Architecture (not obvious from filenames)
 
-- Next.js 16 (App Router, Turbopack) + React 19 + Mongoose shell around **one static HTML file**: the real UI is `private/shop.html` (~1,400 lines, inline CSS/JS, no build step), served raw by the route handler `src/app/shop/route.ts` at `/shop`. React exists only for `/login` (server action in `src/lib/actions.ts`) and `/` (redirects to `/shop`). Don't look for components — there are none.
+- Next.js 16 (App Router, Turbopack) + React 19 + Mongoose shell around **one static HTML file**: the real UI is `private/shop.html` (~1,300 lines, inline CSS/JS, no build step), served raw by the route handler `src/app/shop/route.ts` at `/shop`. React exists only for `/login` (server action in `src/lib/actions.ts`) and `/` (redirects to `/shop`). Don't look for components — there are none.
 - All shop data is a **single MongoDB document** (collection `state`, `_id: "shop"`), 16 MB ceiling. `data` is a JSON *string* whose shape is validated in `src/app/api/state/route.ts` (`app === "shop-manager"` plus `P/T/C/S/claims` arrays).
-- `PUT /api/state` uses optimistic concurrency on `version` and returns **409 Conflict** on mismatch (the page alerts and reloads on 409). `DELETE /api/state` logs the user out. Calculations run in the browser; the server only persists.
+- `PUT /api/state` uses optimistic concurrency on `version` and returns **409 Conflict** on mismatch (the page alerts and reloads on 409). First write sends `version: 0` and creates the doc (duplicate key → 409). `DELETE /api/state` logs the user out (no auth check — just clears the cookie). Calculations run in the browser; the server only persists.
 - Path alias `@/*` → `src/*`.
 
 ## Commands
@@ -45,7 +45,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 ## Gotchas
 
-- Call `requireUser()` from `src/lib/auth.ts` in every page, route handler, and server action that needs a signed-in user (it redirects to `/login`).
+- Call `requireUser()` from `src/lib/auth.ts` in every page, route handler, and server action that needs a signed-in user (it redirects to `/login`). Optional rest args enforce roles: `requireUser("admin")` throws (does not redirect) on mismatch.
 - `next-env.d.ts` and `tsconfig.tsbuildinfo` are **tracked** and rewritten by `next dev` / `next build` / `tsc` (dev vs build flips `next-env.d.ts` between `.next/dev/types` and `.next/types`). Expect them dirty after any command — don't revert or "fix" them.
 - `scripts/seed.mjs` is **orphaned**: not registered in `package.json` scripts and writes `products`/`invoices` collections the app never reads (app state lives only in the one `state` doc). Running it won't show data in the UI.
 - Tests cover only `src/lib/token.ts` (password hash + HMAC session token). Test imports use explicit `.ts` extensions — required by `--experimental-strip-types`.
