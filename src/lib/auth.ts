@@ -27,3 +27,14 @@ export async function requireUser(...roles: string[]) {
   if (roles.length && !roles.includes(user.role)) throw new Error("You do not have permission.");
   return user;
 }
+
+// Separate "inventory" credential: unlocked by POST /api/inventory, checked by GET /api/state.
+const INV_MAX_AGE = 60 * 60 * 12;
+export async function grantInventoryAccess() {
+  (await cookies()).set("inventory", sign("inventory", secret(), Date.now() + INV_MAX_AGE * 1000), {
+    httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: INV_MAX_AGE, path: "/",
+  });
+}
+export async function hasInventoryAccess() {
+  return verify((await cookies()).get("inventory")?.value ?? "", secret()) === "inventory";
+}

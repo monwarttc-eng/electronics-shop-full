@@ -1,11 +1,15 @@
 import { logout } from "@/lib/actions";
-import { requireUser } from "@/lib/auth";
+import { hasInventoryAccess, requireUser } from "@/lib/auth";
 import { State } from "@/models";
 
 export async function GET() {
   await requireUser();
   const state = await State.findById("shop").lean<any>();
-  return Response.json({ version: state?.version ?? 0, data: state?.data ?? null });
+  return Response.json({
+    version: state?.version ?? 0,
+    data: state?.data ?? null,
+    canInventory: await hasInventoryAccess(),
+  });
 }
 
 export async function PUT(request: Request) {

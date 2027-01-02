@@ -14,5 +14,7 @@ export async function login(form: FormData) {
   redirect("/shop");
 }
 export async function logout() {
-  (await cookies()).delete("session");
+  const store = await cookies();
+  store.delete("session");
+  store.delete("inventory");
 }

@@ -18,10 +18,11 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 ## Architecture (not obvious from filenames)
 
-- Next.js 16 (App Router, Turbopack) + React 19 + Mongoose shell around **one static HTML file**: the real UI is `private/shop.html` (~1,300 lines, inline CSS/JS, no build step), served raw by the route handler `src/app/shop/route.ts` at `/shop`. React exists only for `/login` (server action in `src/lib/actions.ts`) and `/` (redirects to `/shop`). Don't look for components — there are none.
+- Next.js 16 (App Router, Turbopack) + React 19 + Mongoose shell around **one static HTML file**: the real UI is `private/shop.html` (~1,300 lines, inline CSS/JS, no build step), served raw by the route handler `src/app/shop/route.ts` at `/shop`. React exists only for `/login` (server action in `src/lib/actions.ts`) and `/` (redirects to `/shop`). Don't look for components — there are none. Tailwind 4 (`globals.css` via `postcss.config.mjs`) styles only those React pages; `shop.html` has its own inline CSS — restyle the shop there, not in Tailwind.
 - All shop data is a **single MongoDB document** (collection `state`, `_id: "shop"`), 16 MB ceiling. `data` is a JSON *string* whose shape is validated in `src/app/api/state/route.ts` (`app === "shop-manager"` plus `P/T/C/S/claims` arrays).
 - `PUT /api/state` uses optimistic concurrency on `version` and returns **409 Conflict** on mismatch (the page alerts and reloads on 409). First write sends `version: 0` and creates the doc (duplicate key → 409). `DELETE /api/state` logs the user out (no auth check — just clears the cookie). Calculations run in the browser; the server only persists.
 - Path alias `@/*` → `src/*`.
+- Inventory tab is gated by its own credentials (`INVENTORY_USER`/`INVENTORY_PASSWORD` in env): clicking the tab in `private/shop.html` opens a popup that POSTs to `/api/inventory`; on success the server sets a signed `inventory` cookie (12 h) and `GET /api/state` reports `canInventory`. Without it, `draw()` bounces `page='Inventory'` back to Dashboard; `logout()` clears the cookie. UI-level only — stock data still rides in the shared state doc and Backup export.
 
 ## Commands
 
@@ -33,12 +34,12 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 ## Environment
 
-- `.env.example` is the template — copy it to `.env.local`. Four keys: `MONGODB_URI`, `AUTH_SECRET` (≥32 chars, enforced at runtime in `src/lib/auth.ts`), `ADMIN_USER`, `ADMIN_PASSWORD`.
+- `.env.example` is the template — copy it to `.env.local`. Four required keys: `MONGODB_URI`, `AUTH_SECRET` (≥32 chars, enforced at runtime in `src/lib/auth.ts`), `ADMIN_USER`, `ADMIN_PASSWORD`. Plus `INVENTORY_USER`/`INVENTORY_PASSWORD` for the Inventory-tab popup (see Architecture); either missing → popup says "not configured".
 - `.env*` is gitignored (`.env.example` whitelisted). A stray `.env` exists with keys no code reads (`MONGODB_USER`, `MONGODB_PASSWORD`, `CLIENT_URL`; its `ADMIN_*` copies are ignored too since `create-admin` loads only `.env.local`) — ignore it; env files are not deployed.
 
 ## Deployment (Vercel)
 
-- Standard Next.js project. Set the four env keys in Project → Settings → Environment Variables. The build needs no env files (verified with zero env files present).
+- Standard Next.js project. Set the four env keys in Project → Settings → Environment Variables (plus `INVENTORY_USER`/`INVENTORY_PASSWORD` for the Inventory popup). The build needs no env files (verified with zero env files present).
 - `private/shop.html` is read at runtime via `process.cwd()`; `outputFileTracingIncludes` in `next.config.mjs` ships it to the `/shop` function — don't remove that config (verify in `.next/server/app/shop/route.js.nft.json` after builds).
 - `PUT /api/state` sends the entire shop as one request body: Vercel caps bodies at **4.5 MB** by default (413 past that), while Mongo's doc cap is 16 MB — data between those sizes cannot save.
 - After the first deploy, run `npm run create-admin` with `MONGODB_URI` pointing at the production database to create the admin login.

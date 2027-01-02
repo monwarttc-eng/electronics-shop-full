@@ -10,3 +10,6 @@ To bring in data from the old HTML file: Backup > Download backup there, then Re
 
 Limits: calculations run in the browser, all users have full access, all data is one document
 (16 MB maximum), and login attempts are not limited. Use for testing, not real accounts.
+Exception: clicking the Inventory tab opens a popup asking for separate inventory
+credentials (`INVENTORY_USER` / `INVENTORY_PASSWORD` in `.env.local`); only those unlock
+the tab (UI-level restriction only — the data is still in the shared document).
